@@ -3434,7 +3434,7 @@ void EpubReaderActivity::loop() {
   if (goHomeAfterBuildCancel.load(std::memory_order_relaxed) && !RenderLock::peek()) {
     goHomeAfterBuildCancel.store(false, std::memory_order_relaxed);
     sectionBuildCancelRequested.store(false, std::memory_order_relaxed);
-    onGoHome();
+    onGoBackFromReader();
     return;
   }
 
@@ -3777,14 +3777,14 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  // Short press BACK goes directly to home (or restores position if viewing footnote)
+  // Short press BACK returns to where the book was opened from (or restores position if viewing footnote)
   if (!touch.prev && !touch.next && wasBackReleased() && mappedInput.getHeldTime() < ReaderUtils::GO_HOME_MS) {
     const int depth = footnoteDepth.load(std::memory_order_relaxed);
     if (depth > 0) {
       if (!restoreSavedPosition(depth)) deferredFootnoteBackDepth = depth;
       return;
     }
-    onGoHome();
+    onGoBackFromReader();
     return;
   }
 

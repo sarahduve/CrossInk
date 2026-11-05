@@ -3,6 +3,7 @@
 #include <BoardConfig.h>
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
+#include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -151,6 +152,21 @@ void drawCenteredTextLine(const GfxRenderer& renderer, const Rect& safe, const i
   renderer.drawText(SMALL_FONT_ID, labelX, y, text.c_str());
 }
 
+// "SD card: 12.3 GB free of 29.7 GB". The used-bytes count is cached by the SD
+// driver, so this is cheap to call on every render. Skipped if the card can't
+// report its size; returns whether a line was drawn.
+bool drawSdSpaceLine(const GfxRenderer& renderer, const Rect& safe, const int y) {
+  const uint64_t total = Storage.totalBytes();
+  if (total == 0) return false;
+  const uint64_t used = Storage.usedBytes();
+  const uint64_t freeBytes = total > used ? total - used : 0;
+  constexpr double GB = 1000.0 * 1000.0 * 1000.0;
+  char buf[64];
+  snprintf(buf, sizeof(buf), "%s: %.1f GB free of %.1f GB", tr(STR_SD_CARD), freeBytes / GB, total / GB);
+  drawCenteredTextLine(renderer, safe, y, buf);
+  return true;
+}
+
 bool isVersionBreakChar(const char c) { return c == ' ' || c == '-' || c == '+' || c == '.' || c == '_'; }
 
 std::string formatUtcOffset(uint8_t biasedQ) {
@@ -182,10 +198,12 @@ int drawSystemVersionFooter(const GfxRenderer& renderer, const ThemeMetrics& met
   const std::string label = AppVersion::versionLabel();
   const int maxWidth = safe.width - systemVersionFooterSideMargin * 2;
   const int bottomLineY = safe.y + safe.height - metrics.verticalSpacing - systemVersionFooterBottomInset;
+  const int lineHeight = renderer.getLineHeight(SMALL_FONT_ID);
 
   if (renderer.getTextWidth(SMALL_FONT_ID, label.c_str()) <= maxWidth) {
+    const int sdY = bottomLineY - lineHeight;
     drawCenteredTextLine(renderer, safe, bottomLineY, label);
-    return bottomLineY;
+    return drawSdSpaceLine(renderer, safe, sdY) ? sdY : bottomLineY;
   }
 
   size_t fallbackBreak = std::string::npos;
@@ -210,10 +228,10 @@ int drawSystemVersionFooter(const GfxRenderer& renderer, const ThemeMetrics& met
   const std::string secondLine = lineBreak == std::string::npos
                                      ? ""
                                      : renderer.truncatedText(SMALL_FONT_ID, label.substr(lineBreak).c_str(), maxWidth);
-  const int lineHeight = renderer.getLineHeight(SMALL_FONT_ID);
+  const int sdY = bottomLineY - lineHeight * 2;
   drawCenteredTextLine(renderer, safe, bottomLineY - lineHeight, firstLine);
   drawCenteredTextLine(renderer, safe, bottomLineY, secondLine);
-  return bottomLineY - lineHeight;
+  return drawSdSpaceLine(renderer, safe, sdY) ? sdY : bottomLineY - lineHeight;
 }
 
 std::string formatSettingValue(const SettingInfo& setting) {

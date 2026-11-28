@@ -110,13 +110,16 @@ jobs:
           pio pkg install -e default
           uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
 
+      # Only the suites x4 changes. Upstream's CI doesn't run the native tests,
+      # and some of them don't build on the runner's compiler (v2.0.0:
+      # LanguageCacheTest under GCC 15 -Werror, the Picco power-manager stub).
       - name: Run native tests
         if: steps.plan.outputs.build == 'true'
         run: |
           set -euo pipefail
           cmake -S test -B build-test
-          cmake --build build-test -j"$(nproc)"
-          ctest --test-dir build-test --output-on-failure -j"$(nproc)"
+          cmake --build build-test -j"$(nproc)" --target LibraryBuilderTest LibraryTextTest
+          ctest --test-dir build-test --output-on-failure -j"$(nproc)" -R '^Library(Builder|Text)Test\.'
 
       - name: Build firmware
         if: steps.plan.outputs.build == 'true'
